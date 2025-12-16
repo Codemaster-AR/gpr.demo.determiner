@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teachable Machine Image Uploader</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container -->
+    <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">Image Classifier (Upload)</h1>
+        
+        <!-- Model Status & File Input -->
+        <div class="mb-6 space-y-4">
+            <div id="loading-message" class="text-center font-semibold text-blue-600">Loading model...</div>
+            <label for="file-input" class="block text-sm font-medium text-gray-700">
+                1. Choose an image file:
+            </label>
+            <input type="file" 
+                   id="file-input" 
+                   accept="image/*" 
+                   class="w-full text-sm text-gray-500
+                          file:mr-4 file:py-2 file:px-4
+                          file:rounded-full file:border-0
+                          file:text-sm file:font-semibold
+                          file:bg-indigo-50 file:text-indigo-700
+                          hover:file:bg-indigo-100 disabled:opacity-50"
+                   disabled
+            />
+        </div>
+
+        <!-- Image Preview & Prediction -->
+        <div class="flex flex-col md:flex-row gap-6">
+            <!-- Image Preview -->
+            <div class="w-full md:w-1/2 flex justify-center items-center p-4 border-2 border-dashed border-gray-300 rounded-lg bg-gray-50 aspect-square">
+                <img id="image-preview" 
+                     alt="Image Preview" 
+                     class="max-h-full max-w-full object-contain rounded-lg shadow-md"
+                     style="display: none;"
+                >
+                <span id="placeholder-text" class="text-gray-500 text-center">Your image will appear here.</span>
+            </div>
+
+            <!-- Label Container -->
+            <div class="w-full md:w-1/2">
+                <h2 class="text-lg font-semibold text-gray-800 mb-3">2. Prediction Results:</h2>
+                <div id="label-container" class="space-y-2">
+                    <!-- Prediction results will be inserted here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teachable Machine Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <script type="text/javascript">
+        // The link to your model provided by Teachable Machine export panel
+        const URL = "https://teachablemachine.withgoogle.com/models/hUnK7-t8o/";
+
+        let model, labelContainer, maxPredictions, predictionNodes = []; // Added predictionNodes array
+        const IMAGE_SIZE = 224; // Standard TM input size for consistent prediction
+
+        // --- Model Initialization ---
+
+        // Load the image model
+        async function loadModel() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+            const loadingMessage = document.getElementById('loading-message');
+
+            try {
+                // Load the model and metadata
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                // Setup labels container
+                predictionNodes = []; // Initialize or clear array
+                labelContainer = document.getElementById("label-container");
+                labelContainer.innerHTML = ''; // Clear existing content to prevent bad child nodes
+
+                for (let i = 0; i < maxPredictions; i++) {
+                    const div = document.createElement("div");
+                    div.className = "p-2 bg-indigo-50 rounded-lg text-sm font-medium text-indigo-800 shadow-sm";
+                    labelContainer.appendChild(div);
+                    predictionNodes.push(div); // Store a direct reference to the element
+                }
+                
+                loadingMessage.textContent = "Model Ready! Select an image above to classify.";
+                loadingMessage.classList.remove('text-blue-600');
+                loadingMessage.classList.add('text-green-600');
+                document.getElementById('file-input').disabled = false;
+
+            } catch (error) {
+                loadingMessage.textContent = "Error loading model. Check your URL.";
+                loadingMessage.classList.remove('text-blue-600');
+                loadingMessage.classList.add('text-red-600');
+                console.error("Model loading error:", error);
+            }
+        }
+
+        // --- Event Handling and Prediction ---
+
+        // Reads the uploaded file, sets the image source, and triggers prediction
+        async function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file || !model) return;
+
+            const img = document.getElementById('image-preview');
+            const placeholder = document.getElementById('placeholder-text');
+            const reader = new FileReader();
+
+            // Clear previous predictions - use predictionNodes for guaranteed access
+            for (let i = 0; i < maxPredictions; i++) {
+                const node = predictionNodes[i];
+                if (node) {
+                    node.textContent = "Predicting...";
+                    node.style.backgroundColor = ''; // Clear old styling
+                    node.style.color = '';
+                }
+            }
+
+            // Set up the file reader
+            reader.onload = function(e) {
+                img.src = e.target.result;
+                img.style.display = 'block';
+                placeholder.style.display = 'none';
+                
+                // Important: Wait for the image element to fully load the source before predicting
+                img.onload = async function() {
+                    await predict(img);
+                };
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        // Runs the prediction on the image element
+        async function predict(imgElement) {
+            // Predict can take in an image, video, or canvas html element
+            const prediction = await model.predict(imgElement);
+            
+            // Update label container with results
+            for (let i = 0; i < maxPredictions; i++) {
+                const probability = prediction[i].probability;
+                const classPrediction = `${prediction[i].className}: ${(probability * 100).toFixed(2)}%`;
+                
+                const node = predictionNodes[i]; // Access node via the stored array
+
+                // This check is highly robust now, but kept for absolute safety
+                if (!node) {
+                    console.error(`Prediction node for index ${i} is missing. Cannot update UI.`);
+                    continue; 
+                }
+
+                node.textContent = classPrediction;
+                
+                // Simple visual feedback based on probability
+                const hue = (1 - probability) * 120; // Green (120) for high, Red (0) for low
+                node.style.backgroundColor = `hsl(${hue}, 80%, 90%)`;
+                node.style.color = `hsl(${hue}, 80%, 20%)`;
+            }
+        }
+
+        // --- Initial Setup ---
+
+        function setupListeners() {
+            const fileInput = document.getElementById('file-input');
+            fileInput.addEventListener('change', handleImageUpload);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupListeners();
+            loadModel(); // Start loading the model immediately
+        });
+    </script>
+</body>
+</html>
