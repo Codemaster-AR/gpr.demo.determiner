@@ -1,1 +1,452 @@
-procceed
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPR Hub - Simple GUI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        
+        body {
+            background-color: #ffffff;
+            color: #1a1a1a;
+            font-family: 'Inter', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .search-bar-shadow {
+            box-shadow: 0 2px 15px rgba(0,0,0,0.05);
+        }
+
+        .action-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid #e5e7eb;
+            background: #ffffff;
+        }
+
+        .action-card:hover {
+            border-color: #2563eb;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+        }
+
+        .scroll-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 2rem;
+        }
+
+        .scroll-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .scroll-container::-webkit-scrollbar-track {
+            background: #f9fafb;
+        }
+        .scroll-container::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+
+        #loading-screen {
+            background: white;
+            z-index: 1000;
+        }
+        
+        .modal-overlay {
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading -->
+    <div id="loading-screen" class="fixed inset-0 flex items-center justify-center">
+        <div class="flex flex-col items-center">
+            <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+            <p class="text-sm font-semibold text-gray-500 tracking-widest">GPR HUB INITIALIZING</p>
+        </div>
+    </div>
+
+    <!-- Header / Static Search Bar -->
+    <nav class="shrink-0 bg-white border-b border-gray-100 p-4 search-bar-shadow z-50">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center gap-4">
+            <!-- Brand -->
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                    <i data-lucide="layers" class="w-5 h-5 text-white"></i>
+                </div>
+                <h1 class="text-xl font-bold tracking-tight">GPR<span class="text-blue-600">HUB</span></h1>
+            </div>
+            
+            <!-- Search -->
+            <div class="relative flex-grow w-full">
+                <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400"></i>
+                <input type="text" id="search-input" 
+                       placeholder="Search tools, analytics, or documentation..." 
+                       class="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-12 pr-4 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
+                       oninput="filterTools()">
+            </div>
+
+            <!-- Home Button -->
+            <div class="shrink-0">
+                <a href="https://codemaster-ar.github.io/GPR-Hub/" target="_blank" 
+                   class="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition-colors text-sm">
+                    <i data-lucide="home" class="w-4 h-4"></i>
+                    <span>Home</span>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Scrollable Content -->
+    <main class="scroll-container">
+        <div class="max-w-5xl mx-auto">
+            <div id="no-results" class="hidden py-20 text-center">
+                <i data-lucide="search-x" class="w-12 h-12 text-gray-300 mx-auto mb-4"></i>
+                <p class="text-gray-500">No matching tools found.</p>
+            </div>
+            
+            <div id="tools-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Buttons dynamically injected here -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer with Python Edition Button -->
+    <footer class="shrink-0 border-t border-gray-100 bg-white p-6">
+        <div class="max-w-5xl mx-auto flex flex-col items-center gap-4">
+            <a href="https://codemaster-ar.github.io/GPR-Hub-Python/" target="_blank" 
+               class="flex items-center gap-3 px-6 py-3 bg-gray-900 hover:bg-black text-white rounded-xl transition-all shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
+                <i data-lucide="terminal" class="w-5 h-5 text-blue-400"></i>
+                <span class="font-bold text-sm tracking-wide">DOWNLOAD PYTHON EDITION</span>
+            </a>
+            <p class="text-xs text-gray-400 uppercase tracking-widest font-semibold">GPR Hub Desktop Integration</p>
+        </div>
+    </footer>
+
+    <!-- Simple Modal for Results -->
+    <div id="modal" class="fixed inset-0 modal-overlay hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-gray-100 flex justify-between items-center">
+                <h3 id="modal-title" class="font-bold text-gray-800 uppercase tracking-wide text-sm">Tool Output</h3>
+                <button onclick="closeModal()" class="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="p-6 overflow-y-auto custom-scrollbar leading-relaxed text-gray-700">
+                <!-- Content -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "";
+        const GPR_MODEL = "gemini-2.5-flash-preview-09-2025";
+
+        const tools = [
+            { 
+                id: 'about', 
+                title: 'Overview', 
+                desc: 'Learn the fundamentals of GPR physics and subsurface imaging.',
+                icon: 'info', 
+                action: showAbout 
+            },
+            { 
+                id: 'upload', 
+                title: 'Import Data', 
+                desc: 'Upload radargrams (PNG/JPG) for system processing.',
+                icon: 'upload-cloud', 
+                action: showUpload 
+            },
+            { 
+                id: 'analyze', 
+                title: 'AI Analysis', 
+                desc: 'Use Gemini Vision to detect hyperbolic reflections and utilities.',
+                icon: 'brain-circuit', 
+                action: showAIAnalysis 
+            },
+            { 
+                id: 'consult', 
+                title: 'Expert Chat', 
+                desc: 'Discuss survey findings with a virtual GPR geophysicist.',
+                icon: 'message-square', 
+                action: showChat 
+            },
+            { 
+                id: 'external', 
+                title: 'ML Visualizer', 
+                desc: 'Access the legacy machine learning classification site.',
+                icon: 'external-link', 
+                action: () => window.open('https://codemaster-ar.github.io/gpr-hub-web/ai-gpr-determiner/') 
+            },
+            { 
+                id: 'help', 
+                title: 'User Guide', 
+                desc: 'Complete manual for system operations and tool usage.',
+                icon: 'book-open', 
+                action: showHelp 
+            }
+        ];
+
+        let uploadedImage = null;
+
+        window.onload = () => {
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+
+            renderTools();
+            
+            setTimeout(() => {
+                const loader = document.getElementById('loading-screen');
+                if (loader) loader.classList.add('hidden');
+            }, 800);
+        };
+
+        function renderTools(query = '') {
+            const grid = document.getElementById('tools-grid');
+            const noResults = document.getElementById('no-results');
+            if (!grid) return;
+            
+            grid.innerHTML = '';
+            
+            const filtered = tools.filter(t => 
+                t.title.toLowerCase().includes(query.toLowerCase()) || 
+                t.desc.toLowerCase().includes(query.toLowerCase())
+            );
+
+            if (filtered.length === 0) {
+                noResults.classList.remove('hidden');
+            } else {
+                noResults.classList.add('hidden');
+                filtered.forEach(tool => {
+                    const btn = document.createElement('button');
+                    btn.className = 'action-card p-6 rounded-2xl text-left flex flex-col h-full';
+                    btn.onclick = tool.action;
+                    btn.innerHTML = `
+                        <div class="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center mb-4 text-blue-600">
+                            <i data-lucide="${tool.icon}" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="font-bold text-lg text-gray-900 mb-2">${tool.title}</h3>
+                        <p class="text-sm text-gray-500 flex-grow">${tool.desc}</p>
+                        <div class="mt-4 flex items-center text-blue-600 font-semibold text-xs gap-1 group">
+                            LAUNCH TOOL <i data-lucide="chevron-right" class="w-3 h-3 transition-transform group-hover:translate-x-1"></i>
+                        </div>
+                    `;
+                    grid.appendChild(btn);
+                });
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function filterTools() {
+            const val = document.getElementById('search-input').value;
+            renderTools(val);
+        }
+
+        function openModal(title, content) {
+            document.getElementById('modal-title').innerText = title;
+            const body = document.getElementById('modal-body');
+            body.innerHTML = '';
+            if (typeof content === 'string') {
+                body.innerHTML = content;
+            } else {
+                body.appendChild(content);
+            }
+            document.getElementById('modal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+        }
+
+        function showAbout() {
+            openModal('GPR Fundamentals', `
+                <div class="space-y-4">
+                    <p>Ground Penetrating Radar (GPR) is a geophysical method that uses radar pulses to image the subsurface.</p>
+                    <div class="p-4 bg-gray-50 rounded-lg border border-gray-100">
+                        <h4 class="font-bold text-blue-600 text-sm mb-1 uppercase">Key Concepts</h4>
+                        <ul class="list-disc list-inside text-sm space-y-2">
+                            <li><strong>Dielectric Constant:</strong> Speed of radar varies by material.</li>
+                            <li><strong>Hyperbolas:</strong> Curved patterns representing point objects.</li>
+                            <li><strong>Attenuation:</strong> Loss of signal strength in conductive soils like clay.</li>
+                        </ul>
+                    </div>
+                </div>
+            `);
+        }
+
+        function showUpload() {
+            const container = document.createElement('div');
+            container.className = "text-center py-8";
+            container.innerHTML = `
+                <input type="file" id="file-hidden" class="hidden" accept="image/*">
+                <div id="drop-area" class="border-2 border-dashed border-gray-200 rounded-2xl p-12 hover:border-blue-400 hover:bg-blue-50 transition-all cursor-pointer">
+                    <i data-lucide="image" class="w-12 h-12 text-gray-300 mx-auto mb-4"></i>
+                    <p class="font-medium">Click to select or drag radargram</p>
+                    <p class="text-xs text-gray-400 mt-2">Supports PNG, JPG, JPEG</p>
+                </div>
+                <div id="upload-status" class="mt-4 text-sm font-semibold text-green-600 hidden">✓ File Loaded Successfully</div>
+            `;
+            
+            const drop = container.querySelector('#drop-area');
+            const input = container.querySelector('#file-hidden');
+            
+            drop.onclick = () => input.click();
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (re) => {
+                        uploadedImage = re.target.result;
+                        container.querySelector('#upload-status').classList.remove('hidden');
+                        setTimeout(closeModal, 1000);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            openModal('Import Radargram', container);
+        }
+
+        async function showAIAnalysis() {
+            if (!uploadedImage) {
+                openModal('System Alert', `<p class="text-red-500 font-medium">Please upload a radargram image first using the "Import Data" tool.</p>`);
+                return;
+            }
+
+            const container = document.createElement('div');
+            container.innerHTML = `
+                <div class="flex flex-col gap-6">
+                    <img src="${uploadedImage}" class="w-full rounded-xl border border-gray-100 shadow-sm">
+                    <div id="ai-response" class="p-4 bg-blue-50 rounded-xl text-sm border border-blue-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-2 h-2 bg-blue-600 rounded-full animate-ping"></div>
+                            <span class="font-bold text-blue-700">GEMINI IS ANALYZING PIXELS...</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            openModal('Neural Visual Insight', container);
+
+            const base64 = uploadedImage.split(',')[1];
+            try {
+                const res = await apiCall(`https://generativelanguage.googleapis.com/v1beta/models/${GPR_MODEL}:generateContent?key=${apiKey}`, {
+                    contents: [{
+                        parts: [
+                            { text: "Analyze this GPR radargram. Locate hyperbolic curves, estimate depth based on typical soil (εr=9), and classify potential objects." },
+                            { inlineData: { mimeType: "image/png", data: base64 } }
+                        ]
+                    }]
+                });
+                const text = res.candidates?.[0]?.content?.parts?.[0]?.text || "No specific features identified.";
+                container.querySelector('#ai-response').innerHTML = `<div class="prose prose-sm">${text.replace(/\n/g, '<br>')}</div>`;
+            } catch (err) {
+                container.querySelector('#ai-response').innerHTML = `<span class="text-red-500">Error connecting to analysis engine.</span>`;
+            }
+        }
+
+        function showChat() {
+            const container = document.createElement('div');
+            container.className = "flex flex-col h-[60vh]";
+            container.innerHTML = `
+                <div id="chat-box" class="flex-grow overflow-y-auto p-2 space-y-4 mb-4 text-sm">
+                    <div class="bg-gray-100 p-3 rounded-xl max-w-[85%]">
+                        Hello. I'm a GPR expert. How can I help you interpret your scan data today?
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="chat-in" placeholder="Ask about hyperbolic geometry, depth calc..." 
+                           class="flex-grow bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-blue-500">
+                    <button id="chat-send" class="bg-blue-600 text-white p-3 rounded-xl hover:bg-blue-700">
+                        <i data-lucide="send" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            `;
+            openModal('Geophysical Consultation', container);
+
+            const box = container.querySelector('#chat-box');
+            const input = container.querySelector('#chat-in');
+            const btn = container.querySelector('#chat-send');
+
+            const sendMessage = async () => {
+                const msg = input.value.trim();
+                if (!msg) return;
+                input.value = '';
+
+                const userDiv = document.createElement('div');
+                userDiv.className = "bg-blue-600 text-white p-3 rounded-xl max-w-[85%] ml-auto";
+                userDiv.innerText = msg;
+                box.appendChild(userDiv);
+                box.scrollTop = box.scrollHeight;
+
+                try {
+                    const res = await apiCall(`https://generativelanguage.googleapis.com/v1beta/models/${GPR_MODEL}:generateContent?key=${apiKey}`, {
+                        contents: [{ parts: [{ text: msg }] }],
+                        systemInstruction: { parts: [{ text: "You are a senior GPR geophysicist. Keep answers technical yet concise." }] }
+                    });
+                    const reply = res.candidates?.[0]?.content?.parts?.[0]?.text || "I'm having trouble processing that query.";
+                    const aiDiv = document.createElement('div');
+                    aiDiv.className = "bg-gray-100 p-3 rounded-xl max-w-[85%]";
+                    aiDiv.innerText = reply;
+                    box.appendChild(aiDiv);
+                    box.scrollTop = box.scrollHeight;
+                } catch (e) {
+                    const errDiv = document.createElement('div');
+                    errDiv.className = "text-red-400 text-xs text-center italic";
+                    errDiv.innerText = "Connection lost.";
+                    box.appendChild(errDiv);
+                }
+            };
+
+            if (btn) btn.onclick = sendMessage;
+            if (input) input.onkeypress = (e) => e.key === 'Enter' && sendMessage();
+        }
+
+        function showHelp() {
+            openModal('User Manual', `
+                <div class="space-y-6 text-sm">
+                    <section>
+                        <h4 class="font-bold mb-2">1. Data Import</h4>
+                        <p class="text-gray-500">Always start by uploading your radargram. The AI Vision tool requires an image in memory to function.</p>
+                    </section>
+                    <section>
+                        <h4 class="font-bold mb-2">2. Search Navigation</h4>
+                        <p class="text-gray-500">Use the top search bar to quickly find tools. Typing "AI" will filter the grid to only show neural-powered tools.</p>
+                    </section>
+                    <section>
+                        <h4 class="font-bold mb-2">3. Interpreting Results</h4>
+                        <p class="text-gray-500">AI analysis is probabilistic. Use the Expert Chat to verify complex hyperbolic signatures or multi-layered reflections.</p>
+                    </section>
+                </div>
+            `);
+        }
+
+        async function apiCall(url, payload, retries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return await response.json();
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
